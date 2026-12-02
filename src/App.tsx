@@ -1,31 +1,32 @@
 
-
 import { useState } from 'react'
-import Header from '../src/components/layout/Header'
-import Footer from '../src/components/layout/Footer'
-import Home from '../src/pages/Home'
-import pibernatLogo from '../src/assets/piber_logo.png'
-import pgLogo from '../src/assets/P&G_logo.png'
+import Header from './components/layout/Header'
+import Footer from './components/layout/Footer'
+import Home from './pages/Home'
+import ControleGanhosGerais from './pages/ControleGanhosGerais'
+import pibernatLogo from './assets/piber_logo.png'
+import pgLogo from './assets/P&G_logo.png'
 
 function App() {
   const [paginaAtiva, setPaginaAtiva] = useState('Home')
 
+  const renderizarPagina = () => {
+    if (paginaAtiva === 'Home') return <Home pgLogo={pgLogo} pibernatLogo={pibernatLogo} />
+    if (paginaAtiva === 'Controle de Ganhos Gerais') return <ControleGanhosGerais />
+
+    return (
+      <section className="min-h-[520px] rounded-xl bg-white p-10 shadow-sm">
+        <span className="text-xs font-bold tracking-widest text-amber-700">P&G | DRAWBACK</span>
+        <h1 className="mt-4 text-3xl font-bold text-[#174d79]">{paginaAtiva}</h1>
+        <p className="mt-3 text-sm text-slate-500">Área preparada para construção dos indicadores, filtros, gráficos e tabelas deste módulo.</p>
+      </section>
+    )
+  }
+
   return (
-    <div className="app">
+    <div className="flex min-h-screen flex-col">
       <Header paginaAtiva={paginaAtiva} selecionarPagina={setPaginaAtiva} />
-
-      <main className="main-content">
-        {paginaAtiva === 'Home' ? (
-          <Home pgLogo={pgLogo} pibernatLogo={pibernatLogo} />
-        ) : (
-          <section className="page-placeholder">
-            <span className="page-label">P&G | DRAWBACK</span>
-            <h1>{paginaAtiva}</h1>
-            <p>Área preparada para construção dos indicadores, filtros, gráficos e tabelas deste módulo.</p>
-          </section>
-        )}
-      </main>
-
+     <main className="main-content flex-1 bg-slate-950 p-6">{renderizarPagina()}</main>
       <Footer />
     </div>
   )
