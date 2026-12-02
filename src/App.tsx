@@ -4,6 +4,7 @@ import Header from './components/layout/Header'
 import Footer from './components/layout/Footer'
 import Home from './pages/Home'
 import ControleGanhosGerais from './pages/ControleGanhosGerais'
+import ControleGanhosMensais from './pages/ControleGanhosMensais'
 import pibernatLogo from './assets/piber_logo.png'
 import pgLogo from './assets/P&G_logo.png'
 
@@ -13,6 +14,7 @@ function App() {
   const renderizarPagina = () => {
     if (paginaAtiva === 'Home') return <Home pgLogo={pgLogo} pibernatLogo={pibernatLogo} />
     if (paginaAtiva === 'Controle de Ganhos Gerais') return <ControleGanhosGerais />
+    if (paginaAtiva === 'Controle de Ganhos Mensais') return <ControleGanhosMensais />
 
     return (
       <section className="min-h-[520px] rounded-xl bg-white p-10 shadow-sm">
@@ -29,7 +31,8 @@ function App() {
      <main className="main-content flex-1 bg-slate-950 p-6">{renderizarPagina()}</main>
       <Footer />
     </div>
-  )
+  ) 
 }
+
 
 export default App
