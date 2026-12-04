@@ -54,7 +54,7 @@ export const paginasIsencao: string[] = menusIsencao.flatMap(
 
 export const outrasPaginas: string[] = [
   'Controle de Aditivos',
-  'Controle Cambial',
+  'Controle de Índice Cambial',
   'Controle de Vencimentos',
 ]
 
