@@ -37,13 +37,10 @@ export const menusIsencao = [
     titulo: 'Saldo Importações',
     pagina: 'Saldo Importações',
   },
-  {
-    tipo: 'grupo',
-    titulo: 'Provisionamento',
-    paginas: [
-      'Provisionamento de Importações',
-      'Provisionamento de Exportações',
-    ],
+ {
+    tipo: 'pagina',
+    titulo: 'Provisionamento de Importação',
+    pagina: 'Provisionamento de Importação',
   },
 ] as const
 
