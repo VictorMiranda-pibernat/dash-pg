@@ -6,6 +6,8 @@ import Home from './pages/Home'
 import ControleGanhosGerais from './pages/ControleGanhosGerais'
 import ControleGanhosMensais from './pages/ControleGanhosMensais'
 import ControleSaldoImportacoes from './pages/ControleSaldoImportacoes'
+import ComprovacoesImportacoes from './pages/ComprovacoesImportacoes'
+import ComprovacoesExportacoes from './pages/ComprovacoesExportacoes'
 import pibernatLogo from './assets/piber_logo.png'
 import pgLogo from './assets/P&G_logo.png'
 
@@ -17,7 +19,8 @@ function App() {
     if (paginaAtiva === 'Controle de Ganhos Gerais') return <ControleGanhosGerais />
     if (paginaAtiva === 'Controle de Ganhos Mensais') return <ControleGanhosMensais />
     if (paginaAtiva === 'Controle de Saldo Importações') return <ControleSaldoImportacoes />
-
+    if (paginaAtiva === 'Comprovação de Importações') return <ComprovacoesImportacoes />
+    if (paginaAtiva === 'Comprovação de Exportações') return <ComprovacoesExportacoes />
     return (
       <section className="min-h-[520px] rounded-xl bg-white p-10 shadow-sm">
         <span className="text-xs font-bold tracking-widest text-amber-700">P&G | DRAWBACK</span>
