@@ -14,6 +14,7 @@ import SaldoImportacoesIsencao from './pages/SaldoImportacoesIsencao'
 import ProvisionamentoImportacoesIsencao from './pages/ProvisionamentoImportacoesIsencao'
 import ControleAditivosIsencao from './pages/ControleAditivosIsencao'
 import ControleIndiceCambial from './pages/ControleIndiceCambial'
+import ControleVencimentos from './pages/ControleVencimentos'
 import pibernatLogo from './assets/piber_logo.png'
 import pgLogo from './assets/P&G_logo.png'
 
@@ -33,6 +34,7 @@ function App() {
     if (paginaAtiva === 'Provisionamento de Importação') return <ProvisionamentoImportacoesIsencao />
     if (paginaAtiva === 'Controle de Aditivos') return <ControleAditivosIsencao />
     if (paginaAtiva === 'Controle de Índice Cambial') return <ControleIndiceCambial />
+    if (paginaAtiva === 'Controle de Vencimentos') return <ControleVencimentos />
     
     return (
       <section className="min-h-[520px] rounded-xl bg-white p-10 shadow-sm">
