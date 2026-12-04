@@ -10,6 +10,7 @@ import ComprovacoesImportacoes from './pages/ComprovacoesImportacoes'
 import ComprovacoesExportacoes from './pages/ComprovacoesExportacoes'
 import GanhosGeraisIsencao from './pages/GanhosGeraisIsencao'
 import GanhosMensaisIsencao from './pages/GanhosMensaisIsencao'
+import SaldoImportacoesIsencao from './pages/SaldoImportacoesIsencao'
 import pibernatLogo from './assets/piber_logo.png'
 import pgLogo from './assets/P&G_logo.png'
 
@@ -25,6 +26,7 @@ function App() {
     if (paginaAtiva === 'Comprovação de Exportações') return <ComprovacoesExportacoes />
     if (paginaAtiva === 'Ganhos Gerais') return <GanhosGeraisIsencao />
     if (paginaAtiva === 'Ganhos Mensais') return <GanhosMensaisIsencao />
+    if (paginaAtiva === 'Saldo Importações') return <SaldoImportacoesIsencao />
     return (
       <section className="min-h-[520px] rounded-xl bg-white p-10 shadow-sm">
         <span className="text-xs font-bold tracking-widest text-amber-700">P&G | DRAWBACK</span>
