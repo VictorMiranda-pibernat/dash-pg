@@ -1,8 +1,10 @@
 """BigQuery data loader for CBA Drawback (Suspensão & Isenção) with TTL cache and CLI fallback."""
 from __future__ import annotations
 from datetime import date, datetime, timezone
+import io
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -21,6 +23,8 @@ from tax_rules import (
 PROJECT_ID = "warehouse-pibernat"
 DATASET = "Sesiom_Drawback_Novo"
 CACHE_TTL_SECONDS = 5 * 3600  # 5 horas
+GSHEET_CBA_NF_ID = "14MY9IOUHkJ7_1XWFPCqcc8SgEI08mpRJykquVAsswPo"
+GSHEET_CBA_NF_EXPORT_URL = f"https://docs.google.com/spreadsheets/d/{GSHEET_CBA_NF_ID}/export?format=xlsx"
 
 
 def _num(v: Any) -> float:
@@ -60,6 +64,229 @@ def _build_planta(row: dict[str, Any]) -> str:
     if cliente:
         return cliente
     return "CBA"
+
+
+def _norm_nf(v: Any) -> str:
+    s = str(v or "").strip()
+    if s.endswith(".0"):
+        s = s[:-2]
+    return re.sub(r"\s*-\s*", "-", s)
+
+
+def _base_nf(s: str) -> str:
+    return re.sub(r"-\d+$", "", _norm_nf(s))
+
+
+def _parse_money(v: Any) -> float:
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    s = str(v or "").replace("R$", "").replace("$", "").strip()
+    if not s or s == "-":
+        return 0.0
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+def _parse_rate_pct(v: Any) -> float:
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        val = float(v)
+        return round(val * 100.0, 2) if val <= 1.0 else round(val, 2)
+    s = str(v or "").replace("%", "").strip().replace(",", ".")
+    try:
+        val = float(s)
+        return round(val * 100.0, 2) if val <= 1.0 else round(val, 2)
+    except ValueError:
+        return 0.0
+
+
+def _parse_date_iso(v: Any) -> str:
+    if isinstance(v, datetime):
+        return v.strftime("%Y-%m-%d")
+    s = str(v or "").strip()
+    if not s:
+        return ""
+    if re.match(r"^\d{4}-\d{2}-\d{2}", s):
+        return s[:10]
+    m = re.match(r"^(\d{2})/(\d{2})/(\d{4})", s)
+    if m:
+        return f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+    return s[:10]
+
+
+def _download_cba_nf_xlsx() -> bytes:
+    """Download 'CBA - Notas Fiscais Vinculadas' via Drive API, public export, or local snapshot."""
+    import requests
+
+    # 1) Try authenticated Google Drive export (works on Cloud Run when shared with SA)
+    try:
+        import google.auth
+        from google.auth.transport.requests import AuthorizedSession
+
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/drive.readonly"])
+        authed = AuthorizedSession(creds)
+        resp = authed.get(
+            f"https://www.googleapis.com/drive/v3/files/{GSHEET_CBA_NF_ID}/export",
+            params={"mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+            timeout=30,
+        )
+        if resp.status_code == 200 and resp.content[:2] == b"PK":
+            return resp.content
+    except Exception:
+        pass
+
+    # 2) Try public Google Sheets export URL
+    try:
+        resp = requests.get(GSHEET_CBA_NF_EXPORT_URL, timeout=30, allow_redirects=True)
+        if resp.status_code == 200 and resp.content[:2] == b"PK":
+            return resp.content
+    except Exception:
+        pass
+
+    # 3) Fallback to bundled snapshot
+    snapshot = Path(__file__).resolve().parent / "cba_nf_snapshot.xlsx"
+    if snapshot.exists():
+        return snapshot.read_bytes()
+    raise RuntimeError("Could not load CBA Notas Fiscais Vinculadas spreadsheet")
+
+
+def _fetch_cba_gsheet_nf(
+    item_lookup: dict[tuple[str, int], dict[str, Any]],
+    ac_items: list[dict[str, Any]],
+    ac_meta: dict[str, dict[str, Any]],
+    sesiom_nf_rows: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], set[tuple[str, str]], dict[str, Any]]:
+    """Read audited NFs from 'CBA - Notas Fiscais Vinculadas' and reconcile with Sesiom BQ."""
+    import openpyxl
+
+    content = _download_cba_nf_xlsx()
+    wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+
+    # Index Sesiom NFs by (ac, base_nf) to inherit item/emissor when blank in sheet
+    sesiom_by_nf: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in sesiom_nf_rows:
+        nf_n = _norm_nf(r.get("numero_nf"))
+        if nf_n:
+            sesiom_by_nf.setdefault((r["ac"], _base_nf(nf_n)), r)
+
+    # Index AC items by (ac, ncm) as secondary fallback when ITEM DO AC is blank
+    item_by_ac_ncm: dict[tuple[str, str], dict[str, Any]] = {}
+    for it in ac_items:
+        item_by_ac_ncm.setdefault((it["ac"], it["ncm_str"]), it)
+
+    sheet_rows: list[dict[str, Any]] = []
+    sheet_keys: set[tuple[str, str]] = set()
+    replaced_from_sesiom = 0
+
+    for sheet_name in wb.sheetnames:
+        m_ac = re.search(r"\d{9,11}", sheet_name)
+        if not m_ac:
+            continue
+        ac = m_ac.group(0)
+        if ac not in CBA_ACS:
+            continue
+        ws = wb[sheet_name]
+        am = ac_meta.get(ac, {})
+        for idx, r in enumerate(ws.iter_rows(values_only=True)):
+            if idx == 0 or not r or len(r) < 13 or r[2] is None:
+                continue
+            nf_norm = _norm_nf(r[2])
+            if not nf_norm:
+                continue
+            bnf = _base_nf(nf_norm)
+            ncm = norm_ncm(r[1])
+            bq_match = sesiom_by_nf.get((ac, bnf))
+
+            nro_item = 0
+            if r[0] is not None and str(r[0]).strip() != "":
+                try:
+                    nro_item = int(float(r[0]))
+                except Exception:
+                    nro_item = 0
+            if nro_item == 0 and bq_match:
+                nro_item = int(bq_match.get("nro_item") or 0)
+            if nro_item == 0 and (ac, ncm) in item_by_ac_ncm:
+                nro_item = int(item_by_ac_ncm[(ac, ncm)]["nro_item"])
+
+            meta = item_lookup.get((ac, nro_item), {}) or item_by_ac_ncm.get((ac, ncm), {})
+            insumo = meta.get("insumo") or str(r[12] or r[9] or "").strip()
+
+            unid_nf = str(r[7] or "KG").strip().upper()
+            unid_ac = str(meta.get("UNID_ESTAT") or "KG").strip().upper()
+            qtd_nf = _parse_money(r[6])
+            valor_rs = _parse_money(r[8])
+            valor_usd = _parse_money(r[10])
+            if unid_nf in ("T", "TN", "TO", "TL", "TON", "TONELADA") and unid_ac == "KG":
+                if qtd_nf > 0 and (valor_rs <= 0 or (valor_rs / qtd_nf) >= 100.0):
+                    qtd_nf *= 1000.0
+                unid_nf = "KG"
+            elif "QUILO" in unid_nf:
+                unid_nf = "KG"
+
+            aliq_ipi = _parse_rate_pct(r[13] if len(r) > 13 else 0)
+            ipi = _parse_money(r[14] if len(r) > 14 else 0)
+            aliq_pis = _parse_rate_pct(r[15] if len(r) > 15 else 0)
+            pis = _parse_money(r[16] if len(r) > 16 else 0)
+            aliq_cofins = _parse_rate_pct(r[17] if len(r) > 17 else 0)
+            cofins = _parse_money(r[18] if len(r) > 18 else 0)
+            aliq_icms = _parse_rate_pct(r[19] if len(r) > 19 else 0)
+            base_va = _parse_money(r[11] if len(r) > 11 else 0)
+            base_icms_sem_db = _parse_money(r[20] if len(r) > 20 else 0)
+            icms_sem_db = _parse_money(r[21] if len(r) > 21 else 0)
+            base_icms_com_db = _parse_money(r[22] if len(r) > 22 else 0) or base_va or valor_rs
+            icms_com_db = _parse_money(r[23] if len(r) > 23 else 0)
+            dif_icms = _parse_money(r[24] if len(r) > 24 else 0)
+            cash = round(ipi + pis + cofins, 2)
+
+            if bq_match:
+                replaced_from_sesiom += 1
+            sheet_keys.add((ac, bnf))
+
+            sheet_rows.append({
+                "ac": ac,
+                "planta": am.get("planta") or (bq_match.get("planta") if bq_match else "CBA"),
+                "modalidade": am.get("modalidade", "N/D"),
+                "vigencia": am.get("vigencia", "Vigente"),
+                "nro_item": nro_item,
+                "ncm": meta.get("ncm_str") or ncm,
+                "insumo": insumo,
+                "numero_nf": nf_norm,
+                "data_emissao": _parse_date_iso(r[5]) or (bq_match.get("data_emissao", "") if bq_match else ""),
+                "emissor": str(r[3] or (bq_match.get("emissor", "") if bq_match else "")).strip(),
+                "unidade": unid_nf,
+                "qtd_realizada": round(qtd_nf, 2),
+                "valor_rs": round(valor_rs, 2),
+                "valor_usd": round(valor_usd, 2),
+                "ii": 0.0,
+                "ipi": round(ipi, 2),
+                "pis": round(pis, 2),
+                "cofins": round(cofins, 2),
+                "afrmm": 0.0,
+                "icms": round(dif_icms, 2),
+                "saving": 0.0,
+                "cash": round(cash, 2),
+                "aliq_ipi": aliq_ipi,
+                "aliq_pis": aliq_pis,
+                "aliq_cofins": aliq_cofins,
+                "aliq_icms": aliq_icms,
+                "base_pis_cofins": round(base_va, 2),
+                "base_icms_sem_db": round(base_icms_sem_db, 2),
+                "icms_sem_db": round(icms_sem_db, 2),
+                "base_icms_com_db": round(base_icms_com_db, 2),
+                "icms_com_db": round(icms_com_db, 2),
+                "fonte": "Planilha + Sesiom" if bq_match else "Planilha Complementar",
+            })
+
+    wb.close()
+    sync_info = {
+        "total_planilha": len(sheet_rows),
+        "conciliadas_sesiom": replaced_from_sesiom,
+        "complementares": len(sheet_rows) - replaced_from_sesiom,
+    }
+    return sheet_rows, sheet_keys, sync_info
 
 
 def _run_bq_sql(sql: str) -> list[dict[str, Any]]:
@@ -378,6 +605,21 @@ class CbaRepository:
                 **taxes,
             })
 
+        # Reconcile/complement NFs with Google Sheet 'CBA - Notas Fiscais Vinculadas'
+        nf_sync_info: dict[str, Any] = {"total_planilha": 0, "conciliadas_sesiom": 0, "complementares": 0}
+        try:
+            gs_nf_rows, gs_keys, nf_sync_info = _fetch_cba_gsheet_nf(
+                item_lookup, ac_items, ac_meta, enriched_nf
+            )
+            if gs_nf_rows:
+                enriched_nf = [
+                    r for r in enriched_nf
+                    if (r["ac"], _base_nf(_norm_nf(r.get("numero_nf")))) not in gs_keys
+                ]
+                enriched_nf.extend(gs_nf_rows)
+        except Exception as exc:
+            nf_sync_info["error"] = str(exc)
+
         # Enrich Comprovação Insumo (Resumo Imp)
         comp_imp: list[dict[str, Any]] = []
         for r in raw_res_imp:
@@ -470,6 +712,7 @@ class CbaRepository:
             "comp_imp_rows": comp_imp,
             "comp_exp_rows": comp_exp,
             "nac_rows": nac_rows,
+            "nf_sync_info": nf_sync_info,
         }
 
     def get_data(self, force_refresh: bool = False) -> dict[str, Any]:

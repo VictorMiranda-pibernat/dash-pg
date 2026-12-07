@@ -46,7 +46,12 @@ PORT_URF_CODES = {
 def norm_ncm(val: Any) -> str:
     if val is None:
         return ""
-    s = str(val).split(".")[0].strip()
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        s = str(int(val))
+    else:
+        s = str(val).strip()
+        if s.endswith(".0"):
+            s = s[:-2]
     digits = "".join(ch for ch in s if ch.isdigit())
     return digits.zfill(8) if digits else ""
 
@@ -153,7 +158,7 @@ def calc_impo_taxes(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def calc_mi_taxes(row: dict[str, Any]) -> dict[str, Any]:
-    """Calculate domestic (Mercado Interno) taxes matching CBA Looker Studio rules."""
+    """Calculate domestic (Mercado Interno) taxes matching CBA Looker Studio & Planilha formulas."""
     ac = norm_ac(row.get("ac") or row.get("NUMERO_DRAWBACK"))
     ncm = norm_ncm(row.get("NRO_NCM") or row.get("ncm"))
     valor_nf = float(row.get("VALOR_TOTAL_NF") or row.get("VALOR_RS") or 0.0)
@@ -165,7 +170,6 @@ def calc_mi_taxes(row: dict[str, Any]) -> dict[str, Any]:
 
     aliq_pis = float(row.get("PIS_PPIS") or 0.0) / 100.0
     if aliq_pis == 0.0 and (ac in NF_PIS_ACS or valor_nf > 0):
-        # Standard non-cumulative PIS for CBA domestic drawback
         aliq_pis = 0.0165 if ac in NF_PIS_ACS or not row.get("PIS_PPIS") else 0.0
 
     aliq_cofins = float(row.get("COFINS_PCOFINS") or 0.0) / 100.0
@@ -176,23 +180,19 @@ def calc_mi_taxes(row: dict[str, Any]) -> dict[str, Any]:
     if aliq_icms == 0.0:
         aliq_icms = 0.12
 
-    raw_icms_nf = row.get("ICMS_VICMS")
-    icms_nf = float(raw_icms_nf) if raw_icms_nf is not None and float(raw_icms_nf) > 0 else (valor_nf * aliq_icms)
-
-    # Looker formula: Base = VALOR_TOTAL_NF / (1 - PIS - COFINS - ICMS) for ICMS estimation,
-    # while standard federal tax base is (VALOR_TOTAL_NF - ICMS) or VALOR_TOTAL_NF.
+    # CBA Looker & Planilha formula:
+    # Base = VALOR_TOTAL_NF / (1 - PIS - COFINS - ICMS)
     denom = 1.0 - aliq_pis - aliq_cofins - aliq_icms
-    base_looker = (valor_nf / denom) if denom > 0.05 else valor_nf
-    base_pis_cofins = max(0.0, valor_nf - icms_nf)
+    base_va = (valor_nf / denom) if denom > 0.05 else valor_nf
 
-    ipi = float(row.get("IPI_VIPI") or 0.0) or (valor_nf * aliq_ipi)
-    pis = float(row.get("PIS_VPIS") or 0.0) or (base_pis_cofins * aliq_pis)
-    cofins = float(row.get("COFINS_VCOFINS") or 0.0) or (base_pis_cofins * aliq_cofins)
+    ipi = float(row.get("IPI_VIPI") or 0.0) or (base_va * aliq_ipi)
+    pis = float(row.get("PIS_VPIS") or 0.0) or (base_va * aliq_pis)
+    cofins = float(row.get("COFINS_VCOFINS") or 0.0) or (base_va * aliq_cofins)
 
-    base_icms_sem_db = base_looker
-    icms_sem_db = base_icms_sem_db * aliq_icms
-    icms_com_db = valor_nf * aliq_icms
-    dif_icms = max(0.0, icms_sem_db - icms_com_db)
+    base_icms_reduzida = (valor_nf / (1.0 - aliq_icms)) if 0.0 < aliq_icms < 1.0 else valor_nf
+    icms_sem_db = base_icms_reduzida * aliq_icms
+    icms_com_db = base_va * aliq_icms
+    dif_icms = max(0.0, icms_com_db - icms_sem_db)
 
     cash = ipi + pis + cofins
 
@@ -209,9 +209,9 @@ def calc_mi_taxes(row: dict[str, Any]) -> dict[str, Any]:
         "aliq_pis": round(aliq_pis * 100, 2),
         "aliq_cofins": round(aliq_cofins * 100, 2),
         "aliq_icms": round(aliq_icms * 100, 2),
-        "base_pis_cofins": round(base_pis_cofins, 2),
-        "base_icms_sem_db": round(base_icms_sem_db, 2),
+        "base_pis_cofins": round(base_va, 2),
+        "base_icms_sem_db": round(base_icms_reduzida, 2),
         "icms_sem_db": round(icms_sem_db, 2),
-        "base_icms_com_db": round(valor_nf, 2),
+        "base_icms_com_db": round(base_va, 2),
         "icms_com_db": round(icms_com_db, 2),
     }

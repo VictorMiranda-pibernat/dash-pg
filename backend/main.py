@@ -736,6 +736,7 @@ def auditoria(
         "resumo_por_ac": by_ac,
         "anomalias_origem": anomalies[:500],
         "alertas_saldo": alertas_saldo,
+        "planilha_nf_sync": data.get("nf_sync_info", {}),
     }
 
 
