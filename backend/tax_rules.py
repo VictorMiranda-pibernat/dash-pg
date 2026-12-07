@@ -2,17 +2,16 @@
 from __future__ import annotations
 from typing import Any
 
-# Reference active ACs from Looker Studio ("Atos Concessórios Vigentes")
-CBA_VIGENTES_FALLBACK: set[str] = {
-    "20240024028",
-    "20240029038",
-    "20250005697",
-    "20250018560",
-    "20260002526",
-    "20260013145",
+# Active CBA ACs requested by the team (Isenção + Suspensão)
+CBA_ACS: tuple[str, ...] = (
     "240012739",
     "250003147",
-}
+    "20250005697",
+    "20260013145",
+    "20250018560",
+    "20260002526",
+)
+CBA_VIGENTES_FALLBACK: set[str] = set(CBA_ACS)
 
 # Fallback NF (Mercado Interno) tax rules extracted from Looker Studio (tabela_drawback_notas)
 # Used when BigQuery NF aliquots (PIS_PPIS, COFINS_PCOFINS, IPI_PIPI, ICMS_PICMS) are 0 or null.

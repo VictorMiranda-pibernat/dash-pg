@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from tax_rules import (
+    CBA_ACS,
     CBA_VIGENTES_FALLBACK,
     calc_impo_taxes,
     calc_mi_taxes,
@@ -127,6 +128,8 @@ class CbaRepository:
                 raise
 
     def _fetch_from_bq(self) -> None:
+        acs_in = ", ".join(f"'{a}'" for a in CBA_ACS)
+
         sql_ac = f"""
         SELECT CAST(NUMERO_DRAWBACK AS STRING) AS ac,
                CLIENTE, CLIENTE_CIDADE, CLIENTE_CNPJ, TIPO, MODALIDADE, SITUACAO,
@@ -137,8 +140,7 @@ class CbaRepository:
                CAST(NCM_CODIGO AS STRING) AS ncm,
                PROCEDENCIA, UNID_ESTAT, QUANTIDADE, VALOR, INDICE_TOTAL
         FROM `{PROJECT_ID}.{DATASET}.powerbi_pbt_drawback`
-        WHERE UPPER(CLIENTE) LIKE '%CBA%'
-          AND DATA_ABERTURA >= '2023-01-01'
+        WHERE CAST(NUMERO_DRAWBACK AS STRING) IN ({acs_in})
         """
 
         sql_imp = f"""
@@ -158,7 +160,7 @@ class CbaRepository:
                AFRMM_ALIQUOTA, ICMS_ALIQUOTA, NOME_COMERCIAL,
                VIA_TRANSPORTE, URF_ENTRADA, URF_ENTRADA_NOME, URF_DESPACHO, URF_DESPACHO_NOME
         FROM `{PROJECT_ID}.{DATASET}.powerbi_pbt_drawback_imp`
-        WHERE UPPER(CLIENTE) LIKE '%CBA%'
+        WHERE CAST(NUMERO_DRAWBACK AS STRING) IN ({acs_in})
         """
 
         sql_nf = f"""
@@ -174,7 +176,7 @@ class CbaRepository:
                ICMS_PICMS, ICMS_VICMS, IPI_PIPI, IPI_VIPI,
                PIS_PPIS, PIS_VPIS, COFINS_PCOFINS, COFINS_VCOFINS
         FROM `{PROJECT_ID}.{DATASET}.powerbi_pbt_drawback_nf`
-        WHERE UPPER(CLIENTE) LIKE '%CBA%'
+        WHERE CAST(NUMERO_DRAWBACK AS STRING) IN ({acs_in})
         """
 
         sql_resumo_imp = f"""
@@ -186,7 +188,7 @@ class CbaRepository:
                CAST(DATA_DESEMBARACO AS STRING) AS data_desembaraco,
                QUANTIDADE_INSUMO, QUANTIDADE_EST_EXP
         FROM `{PROJECT_ID}.{DATASET}.powerbi_pbt_drawback_resumo_imp`
-        WHERE UPPER(CLIENTE) LIKE '%CBA%'
+        WHERE CAST(NUMERO_DRAWBACK AS STRING) IN ({acs_in})
         """
 
         sql_resumo_exp = f"""
@@ -200,7 +202,7 @@ class CbaRepository:
                QUANTIDADE_ESTATISTICA, QUANTIDADE_COMPROVADA,
                VALOR, VALOR_COMPROVADO
         FROM `{PROJECT_ID}.{DATASET}.powerbi_pbt_drawback_resumo_exp`
-        WHERE UPPER(CLIENTE) LIKE '%CBA%'
+        WHERE CAST(NUMERO_DRAWBACK AS STRING) IN ({acs_in})
         """
 
         sql_nac = f"""
@@ -215,7 +217,7 @@ class CbaRepository:
                JUROS_MORA_VLR_II, JUROS_MORA_VLR_IPI, JUROS_MORA_VLR_PIS, JUROS_MORA_VLR_COFINS, JUROS_MORA_VLR_AFRMM, JUROS_MORA_VLR_ICMS,
                MULTA_MORA_VLR_II, MULTA_MORA_VLR_IPI, MULTA_MORA_VLR_PIS, MULTA_MORA_VLR_COFINS, MULTA_MORA_VLR_AFRMM, MULTA_MORA_VLR_ICMS
         FROM `{PROJECT_ID}.{DATASET}.powerbi_pbt_drawback_nacionalizacao`
-        WHERE UPPER(CLIENTE) LIKE '%CBA%'
+        WHERE CAST(CAST(ATO_CONCESSORIO AS INT64) AS STRING) IN ({acs_in})
         """
 
         raw_ac_items = _run_bq_sql(sql_ac)
