@@ -276,6 +276,90 @@ export const ProcessDetailModal: React.FC<ProcessDetailModalProps> = ({
             </div>
           </div>
 
+          {/* Insights & Indicadores */}
+          {(() => {
+            const qtdAprov = n('qtd_aprovada');
+            const qtdReal = n('qtd_realizada');
+            const usdAprov = n('usd_aprovado');
+            const usdReal = n('usd_realizado') || n('valor_usd');
+            const vBase = n('valor_aduaneiro') || n('valor_rs');
+            const totBenef = n('saving') + n('cash');
+            const pctConsumo = row.adquirido_pct != null ? n('adquirido_pct') : qtdAprov > 0 ? (qtdReal / qtdAprov) * 100 : 0;
+            const unitAprov = qtdAprov > 0 && usdAprov > 0 ? usdAprov / qtdAprov : 0;
+            const unitReal = qtdReal > 0 && usdReal > 0 ? usdReal / qtdReal : 0;
+            const efTrib = vBase > 0 && totBenef > 0 ? (totBenef / vBase) * 100 : 0;
+            const estTotal = n('saving_estimado') + n('cash_estimado');
+            const hasInsights = qtdAprov > 0 || efTrib > 0 || unitReal > 0 || estTotal > 0;
+            if (!hasInsights) return null;
+
+            const statusBadge =
+              pctConsumo >= 100
+                ? { label: 'Saldo Excedido (>= 100%)', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' }
+                : pctConsumo >= 90
+                  ? { label: 'Consumo Crítico (>= 90%)', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' }
+                  : { label: 'Consumo Regular', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' };
+
+            return (
+              <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">
+                    Insights & Indicadores
+                  </span>
+                  {qtdAprov > 0 && (
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusBadge.cls}`}>
+                      {statusBadge.label}
+                    </span>
+                  )}
+                </div>
+
+                {qtdAprov > 0 && (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-300">
+                      <span>Execução de Volume ({fmtNum(qtdReal)} / {fmtNum(qtdAprov)} {String(row.unidade || 'KG')})</span>
+                      <span className="font-bold tabular-nums">{fmtPct(pctConsumo)}</span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full ${pctConsumo >= 100 ? 'bg-rose-500' : pctConsumo >= 90 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                        style={{ width: `${Math.min(100, Math.max(0, pctConsumo))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                  {unitReal > 0 && (
+                    <div className="bg-white dark:bg-slate-900 rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1.5">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Preço Médio Realizado</div>
+                      <div className="font-bold text-slate-800 dark:text-slate-100 tabular-nums">
+                        {fmtUSD(unitReal)} / {String(row.unidade || 'KG')}
+                      </div>
+                      {unitAprov > 0 && (
+                        <div className="text-[10px] text-slate-400">Aprovado: {fmtUSD(unitAprov)}</div>
+                      )}
+                    </div>
+                  )}
+                  {efTrib > 0 && (
+                    <div className="bg-white dark:bg-slate-900 rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1.5">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Economia Tributária Efetiva</div>
+                      <div className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{fmtPct(efTrib)}</div>
+                      <div className="text-[10px] text-slate-400">s/ Valor da Operação</div>
+                    </div>
+                  )}
+                  {estTotal > 0 && (
+                    <div className="bg-white dark:bg-slate-900 rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1.5">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">Ganho Estimado Total</div>
+                      <div className="font-bold text-blue-600 dark:text-blue-400 tabular-nums">{fmtBRL(estTotal)}</div>
+                      <div className="text-[10px] text-slate-400">
+                        Realizado: {fmtPct((totBenef / estTotal) * 100)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Bloco Nacionalização */}
           {kind === 'nac' && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

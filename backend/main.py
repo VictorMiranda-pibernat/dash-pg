@@ -155,6 +155,198 @@ def get_meta() -> dict[str, Any]:
     }
 
 
+def _compute_estimados(
+    data: dict[str, Any],
+    ac: Optional[str] = None,
+    planta: Optional[str] = None,
+    modalidade: Optional[str] = None,
+    vigencia: Optional[str] = None,
+    insumo: Optional[str] = None,
+    ncm: Optional[str] = None,
+) -> dict[str, Any]:
+    """Estimate total Saving, Cash and ICMS per item and AC without altering realized data."""
+    items = _filter_rows(data["ac_items"], ac, planta, modalidade, vigencia, insumo, ncm)
+    all_procs = data["imp_rows"] + data["nf_rows"]
+
+    # Implied R$/USD exchange rate per AC (fallback 5.50)
+    fx_by_ac: dict[str, tuple[float, float]] = {}
+    for r in all_procs:
+        usd = float(r.get("valor_usd") or 0.0)
+        brl = float(r.get("valor_aduaneiro") or r.get("valor_rs") or 0.0)
+        if usd > 0 and brl > 0:
+            cur_brl, cur_usd = fx_by_ac.get(r["ac"], (0.0, 0.0))
+            fx_by_ac[r["ac"]] = (cur_brl + brl, cur_usd + usd)
+
+    real_by_item: dict[tuple[str, int], dict[str, Any]] = {}
+    for r in all_procs:
+        k = (r["ac"], r["nro_item"])
+        cur = real_by_item.setdefault(k, {
+            "qtd": 0.0, "usd": 0.0, "brl": 0.0,
+            "ii": 0.0, "ipi": 0.0, "pis": 0.0, "cofins": 0.0, "afrmm": 0.0,
+            "saving": 0.0, "cash": 0.0, "icms": 0.0, "docs": [],
+        })
+        cur["qtd"] += float(r.get("qtd_realizada") or 0.0)
+        cur["usd"] += float(r.get("valor_usd") or 0.0)
+        cur["brl"] += float(r.get("valor_aduaneiro") or r.get("valor_rs") or 0.0)
+        for f in ("ii", "ipi", "pis", "cofins", "afrmm", "saving", "cash", "icms"):
+            cur[f] += float(r.get(f) or 0.0)
+        cur["docs"].append(r)
+
+    por_item: list[dict[str, Any]] = []
+    by_ac: dict[str, dict[str, Any]] = {}
+
+    for it in items:
+        k = (it["ac"], it["nro_item"])
+        real = real_by_item.get(k, {
+            "qtd": 0.0, "usd": 0.0, "brl": 0.0,
+            "ii": 0.0, "ipi": 0.0, "pis": 0.0, "cofins": 0.0, "afrmm": 0.0,
+            "saving": 0.0, "cash": 0.0, "icms": 0.0, "docs": [],
+        })
+        aprov_qtd = float(it.get("quantidade") or 0.0)
+        aprov_usd = float(it.get("valor_usd") or 0.0)
+        real_qtd = real["qtd"]
+        real_usd = real["usd"]
+        saldo_qtd = max(0.0, aprov_qtd - real_qtd)
+        saldo_usd = max(0.0, aprov_usd - real_usd)
+
+        sav_real = real["saving"]
+        cash_real = real["cash"]
+        icms_real = real["icms"]
+
+        if real_usd > 0 and (sav_real > 0 or cash_real > 0 or icms_real > 0):
+            sav_rem = saldo_usd * (sav_real / real_usd)
+            cash_rem = saldo_usd * (cash_real / real_usd)
+            icms_rem = saldo_usd * (icms_real / real_usd)
+            metodo = "Projeção s/ Alíquota Realizada"
+        else:
+            brl_sum, usd_sum = fx_by_ac.get(it["ac"], (0.0, 0.0))
+            fx = (brl_sum / usd_sum) if usd_sum > 0 else 5.50
+            base_rem_brl = saldo_usd * fx
+            is_imp = "IMPORT" in str(it.get("procedencia") or "").upper()
+            if is_imp:
+                sav_rem = base_rem_brl * 0.054
+                cash_rem = base_rem_brl * 0.1175
+                icms_rem = base_rem_brl * 0.03
+            else:
+                sav_rem = 0.0
+                cash_rem = base_rem_brl * 0.0925
+                icms_rem = base_rem_brl * 0.02
+            metodo = "Estimativa Referência (Sem Realizado)"
+
+        sav_est = sav_real + sav_rem
+        cash_est = cash_real + cash_rem
+        icms_est = icms_real + icms_rem
+        tot_real = sav_real + cash_real
+        tot_est = sav_est + cash_est
+        ating_pct = (tot_real / tot_est * 100.0) if tot_est > 0 else 0.0
+
+        por_item.append({
+            "ac": it["ac"],
+            "planta": it["planta"],
+            "modalidade": it["modalidade"],
+            "vigencia": it["vigencia"],
+            "nro_item": it["nro_item"],
+            "insumo": it["insumo"],
+            "ncm": it["ncm_str"],
+            "procedencia": it["procedencia"],
+            "unidade": it.get("UNID_ESTAT") or "KG",
+            "qtd_aprovada": round(aprov_qtd, 2),
+            "qtd_realizada": round(real_qtd, 2),
+            "saldo_qtd": round(saldo_qtd, 2),
+            "usd_aprovado": round(aprov_usd, 2),
+            "usd_realizado": round(real_usd, 2),
+            "saldo_usd": round(saldo_usd, 2),
+            "saving_realizado": round(sav_real, 2),
+            "cash_realizado": round(cash_real, 2),
+            "icms_realizado": round(icms_real, 2),
+            "saving_a_realizar": round(sav_rem, 2),
+            "cash_a_realizar": round(cash_rem, 2),
+            "saving_estimado": round(sav_est, 2),
+            "cash_estimado": round(cash_est, 2),
+            "icms_estimado": round(icms_est, 2),
+            "total_realizado": round(tot_real, 2),
+            "total_estimado": round(tot_est, 2),
+            "atingimento_pct": round(ating_pct, 2),
+            "metodo": metodo,
+            # Fields for ProcessDetailModal
+            "saving": round(sav_real, 2),
+            "cash": round(cash_real, 2),
+            "icms": round(icms_real, 2),
+            "ii": round(real["ii"], 2),
+            "ipi": round(real["ipi"], 2),
+            "pis": round(real["pis"], 2),
+            "cofins": round(real["cofins"], 2),
+            "afrmm": round(real["afrmm"], 2),
+            "valor_aduaneiro": round(real["brl"], 2),
+        })
+
+        ac_cur = by_ac.setdefault(it["ac"], {
+            "ac": it["ac"],
+            "planta": it["planta"],
+            "modalidade": it["modalidade"],
+            "vigencia": it["vigencia"],
+            "saving_realizado": 0.0,
+            "cash_realizado": 0.0,
+            "icms_realizado": 0.0,
+            "saving_a_realizar": 0.0,
+            "cash_a_realizar": 0.0,
+            "saving_estimado": 0.0,
+            "cash_estimado": 0.0,
+            "icms_estimado": 0.0,
+            "total_realizado": 0.0,
+            "total_estimado": 0.0,
+        })
+        ac_cur["saving_realizado"] = round(ac_cur["saving_realizado"] + sav_real, 2)
+        ac_cur["cash_realizado"] = round(ac_cur["cash_realizado"] + cash_real, 2)
+        ac_cur["icms_realizado"] = round(ac_cur["icms_realizado"] + icms_real, 2)
+        ac_cur["saving_a_realizar"] = round(ac_cur["saving_a_realizar"] + sav_rem, 2)
+        ac_cur["cash_a_realizar"] = round(ac_cur["cash_a_realizar"] + cash_rem, 2)
+        ac_cur["saving_estimado"] = round(ac_cur["saving_estimado"] + sav_est, 2)
+        ac_cur["cash_estimado"] = round(ac_cur["cash_estimado"] + cash_est, 2)
+        ac_cur["icms_estimado"] = round(ac_cur["icms_estimado"] + icms_est, 2)
+        ac_cur["total_realizado"] = round(ac_cur["total_realizado"] + tot_real, 2)
+        ac_cur["total_estimado"] = round(ac_cur["total_estimado"] + tot_est, 2)
+
+    por_ac = []
+    for v in sorted(by_ac.values(), key=lambda x: x["ac"]):
+        v["a_realizar_total"] = round(v["saving_a_realizar"] + v["cash_a_realizar"], 2)
+        v["atingimento_pct"] = round((v["total_realizado"] / v["total_estimado"] * 100.0) if v["total_estimado"] > 0 else 0.0, 2)
+        por_ac.append(v)
+
+    tot_sav_est = round(sum(r["saving_estimado"] for r in por_item), 2)
+    tot_cash_est = round(sum(r["cash_estimado"] for r in por_item), 2)
+    tot_icms_est = round(sum(r["icms_estimado"] for r in por_item), 2)
+    tot_real = round(sum(r["total_realizado"] for r in por_item), 2)
+    tot_est = round(tot_sav_est + tot_cash_est, 2)
+
+    return {
+        "kpis": {
+            "saving_estimado": tot_sav_est,
+            "cash_estimado": tot_cash_est,
+            "icms_estimado": tot_icms_est,
+            "total_estimado": tot_est,
+            "total_realizado": tot_real,
+            "a_realizar_total": round(max(0.0, tot_est - tot_real), 2),
+            "atingimento_pct": round((tot_real / tot_est * 100.0) if tot_est > 0 else 0.0, 2),
+        },
+        "por_ac": por_ac,
+        "por_item": sorted(por_item, key=lambda x: (x["ac"], x["nro_item"])),
+    }
+
+
+@app.get("/api/ganhos-estimados")
+def ganhos_estimados(
+    ac: Optional[str] = Query(None),
+    planta: Optional[str] = Query(None),
+    modalidade: Optional[str] = Query(None),
+    vigencia: Optional[str] = Query(None),
+    insumo: Optional[str] = Query(None),
+    ncm: Optional[str] = Query(None),
+) -> dict[str, Any]:
+    data = repo.get_data()
+    return _compute_estimados(data, ac, planta, modalidade, vigencia, insumo, ncm)
+
+
 @app.get("/api/ganhos/impo")
 def ganhos_impo(
     ac: Optional[str] = Query(None),
@@ -688,6 +880,10 @@ def auditoria(
         if r.get("issues")
     ]
 
+    est = _compute_estimados(data, modalidade=modalidade, vigencia=vigencia)
+    est_by_ac = {r["ac"]: r for r in est["por_ac"]}
+    est_by_item = {(r["ac"], r["nro_item"]): r for r in est["por_item"]}
+
     by_ac: dict[str, dict[str, Any]] = {}
     for ac, am in sorted(data["ac_meta"].items()):
         if modalidade and am["modalidade"] not in {x.strip().upper() for x in modalidade.split(",")}:
@@ -696,6 +892,7 @@ def auditoria(
             continue
         imp = [r for r in imp_all if r["ac"] == ac]
         nf = [r for r in nf_all if r["ac"] == ac]
+        e_ac = est_by_ac.get(ac, {})
         by_ac[ac] = {
             "planta": am["planta"],
             "modalidade": am["modalidade"],
@@ -705,30 +902,71 @@ def auditoria(
             "impo_icms": round(sum(r["icms"] for r in imp), 2),
             "mi_cash": round(sum(r["cash"] for r in nf), 2),
             "mi_icms": round(sum(r["icms"] for r in nf), 2),
+            "saving_estimado": e_ac.get("saving_estimado", 0.0),
+            "cash_estimado": e_ac.get("cash_estimado", 0.0),
+            "icms_estimado": e_ac.get("icms_estimado", 0.0),
+            "a_realizar_total": e_ac.get("a_realizar_total", 0.0),
         }
 
-    real_by_item: dict[tuple[str, int], float] = {}
+    docs_by_item: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    real_by_item: dict[tuple[str, int], dict[str, float]] = {}
     for r in imp_all + nf_all:
         k = (r["ac"], r["nro_item"])
-        real_by_item[k] = real_by_item.get(k, 0.0) + float(r.get("qtd_realizada") or 0.0)
+        docs_by_item.setdefault(k, []).append(r)
+        cur = real_by_item.setdefault(k, {
+            "qtd": 0.0, "usd": 0.0, "brl": 0.0,
+            "ii": 0.0, "ipi": 0.0, "pis": 0.0, "cofins": 0.0, "afrmm": 0.0,
+            "saving": 0.0, "cash": 0.0, "icms": 0.0,
+        })
+        cur["qtd"] += float(r.get("qtd_realizada") or 0.0)
+        cur["usd"] += float(r.get("valor_usd") or 0.0)
+        cur["brl"] += float(r.get("valor_aduaneiro") or r.get("valor_rs") or 0.0)
+        for f in ("ii", "ipi", "pis", "cofins", "afrmm", "saving", "cash", "icms"):
+            cur[f] += float(r.get(f) or 0.0)
 
     alertas_saldo = []
     for it in items_all:
         aprov = it["quantidade"]
         if aprov <= 0:
             continue
-        real = real_by_item.get((it["ac"], it["nro_item"]), 0.0)
+        k = (it["ac"], it["nro_item"])
+        real_d = real_by_item.get(k, {
+            "qtd": 0.0, "usd": 0.0, "brl": 0.0,
+            "ii": 0.0, "ipi": 0.0, "pis": 0.0, "cofins": 0.0, "afrmm": 0.0,
+            "saving": 0.0, "cash": 0.0, "icms": 0.0,
+        })
+        real = real_d["qtd"]
         pct = real / aprov * 100.0
         if pct >= 90.0:
+            e_it = est_by_item.get(k, {})
             alertas_saldo.append({
                 "ac": it["ac"],
                 "planta": it["planta"],
                 "modalidade": it["modalidade"],
+                "vigencia": it["vigencia"],
                 "nro_item": it["nro_item"],
+                "ncm": it["ncm_str"],
+                "unidade": it.get("UNID_ESTAT") or "KG",
                 "insumo": it["insumo"],
                 "procedencia": it["procedencia"],
                 "adquirido_pct": round(pct, 2),
+                "qtd_aprovada": round(aprov, 2),
+                "qtd_realizada": round(real, 2),
                 "saldo_qtd": round(aprov - real, 2),
+                "usd_aprovado": round(it["valor_usd"], 2),
+                "usd_realizado": round(real_d["usd"], 2),
+                "valor_aduaneiro": round(real_d["brl"], 2),
+                "ii": round(real_d["ii"], 2),
+                "ipi": round(real_d["ipi"], 2),
+                "pis": round(real_d["pis"], 2),
+                "cofins": round(real_d["cofins"], 2),
+                "afrmm": round(real_d["afrmm"], 2),
+                "saving": round(real_d["saving"], 2),
+                "cash": round(real_d["cash"], 2),
+                "icms": round(real_d["icms"], 2),
+                "saving_estimado": e_it.get("saving_estimado", 0.0),
+                "cash_estimado": e_it.get("cash_estimado", 0.0),
+                "linked_processes": docs_by_item.get(k, [])[:50],
             })
     alertas_saldo.sort(key=lambda x: -x["adquirido_pct"])
 

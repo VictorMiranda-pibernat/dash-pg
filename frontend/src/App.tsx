@@ -106,6 +106,7 @@ export default function App() {
       home: '/api/auditoria',
       'ganhos-impo': '/api/ganhos/impo',
       'ganhos-mi': '/api/ganhos/mi',
+      'ganhos-estimados': '/api/ganhos-estimados',
       'mensal-impo': '/api/ganhos/impo',
       'mensal-mi': '/api/ganhos/mi',
       'saldos-impo': '/api/saldos/impo',
@@ -185,6 +186,7 @@ export default function App() {
       items: [
         { id: 'ganhos-impo', label: 'Ganhos Gerais - Impo', icon: <Coins className="w-4 h-4" /> },
         { id: 'ganhos-mi', label: 'Ganhos Gerais - MI', icon: <Coins className="w-4 h-4" /> },
+        { id: 'ganhos-estimados', label: 'Ganhos Estimados', icon: <TrendingUp className="w-4 h-4" /> },
         { id: 'mensal-impo', label: 'Ganhos Mensais - Impo', icon: <BarChart3 className="w-4 h-4" /> },
         { id: 'mensal-mi', label: 'Ganhos Mensais - MI', icon: <BarChart3 className="w-4 h-4" /> },
       ],
@@ -493,6 +495,12 @@ export default function App() {
                     <span>ICMS MI:</span>
                     <span className="font-semibold text-slate-900 dark:text-slate-100">{fmtBRL(v.mi_icms)}</span>
                   </div>
+                  <div className="flex justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <span className="text-amber-600 dark:text-amber-400 font-medium">Estimado Total:</span>
+                    <span className="font-bold text-amber-600 dark:text-amber-400">
+                      {fmtBRL((v.saving_estimado || 0) + (v.cash_estimado || 0))}
+                    </span>
+                  </div>
                 </div>
               </div>
             ))}
@@ -522,7 +530,13 @@ export default function App() {
               ]}
               exportName="alertas_saldo_critico.csv"
               maxRows={25}
-              onRowClick={(row) => setSelectedProcess({ row, kind: 'item' })}
+              onRowClick={(row) =>
+                setSelectedProcess({
+                  row,
+                  kind: 'item',
+                  linkedProcesses: (row.linked_processes as Record<string, unknown>[]) || [],
+                })
+              }
             />
           )}
         </div>
@@ -694,6 +708,83 @@ export default function App() {
             columns={procCols}
             exportName="ganhos_mi_nf.csv"
             onRowClick={(row) => setSelectedProcess({ row, kind: 'mi' })}
+          />
+        </div>
+      );
+    }
+
+    if (page === 'ganhos-estimados') {
+      const acCols: Column<any>[] = [
+        { key: 'planta', label: 'Planta' },
+        { key: 'ac', label: 'N° AC' },
+        { key: 'modalidade', label: 'Modalidade' },
+        { key: 'saving_realizado', label: 'Saving Realizado', align: 'right', render: (v) => fmtBRL(v as number) },
+        { key: 'cash_realizado', label: 'Cash Realizado', align: 'right', render: (v) => fmtBRL(v as number) },
+        { key: 'a_realizar_total', label: 'A Realizar (Saldo)', align: 'right', render: (v) => fmtBRL(v as number) },
+        { key: 'saving_estimado', label: 'Saving Estimado', align: 'right', render: (v) => fmtBRL(v as number) },
+        { key: 'cash_estimado', label: 'Cash Estimado', align: 'right', render: (v) => fmtBRL(v as number) },
+        { key: 'total_estimado', label: 'Total Estimado', align: 'right', render: (v) => <b>{fmtBRL(v as number)}</b> },
+        { key: 'atingimento_pct', label: 'Realizado %', align: 'right', render: (v) => fmtPct(v as number) },
+      ];
+      const itemCols: Column<any>[] = [
+        { key: 'planta', label: 'Planta' },
+        { key: 'ac', label: 'N° AC' },
+        { key: 'nro_item', label: 'Item', align: 'right' },
+        { key: 'insumo', label: 'Insumo' },
+        { key: 'procedencia', label: 'Procedência' },
+        { key: 'total_realizado', label: 'Realizado (R$)', align: 'right', render: (v) => fmtBRL(v as number) },
+        { key: 'total_estimado', label: 'Estimado Total (R$)', align: 'right', render: (v) => <b>{fmtBRL(v as number)}</b> },
+        { key: 'atingimento_pct', label: 'Realizado %', align: 'right', render: (v) => fmtPct(v as number) },
+        { key: 'metodo', label: 'Metodologia' },
+      ];
+      const chartRows = (data.por_ac || []).map((r: any) => ({
+        ac: r.ac,
+        realizado: r.total_realizado,
+        a_realizar: r.a_realizar_total,
+      }));
+      return (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <KpiCard label="Ganho Total Estimado" value={fmtBRL(data.kpis?.total_estimado)} sub={`Realizado: ${fmtPct(data.kpis?.atingimento_pct)}`} accent="navy" />
+            <KpiCard label="Total Realizado (Saving + Cash)" value={fmtBRL(data.kpis?.total_realizado)} accent="emerald" />
+            <KpiCard label="Potencial a Realizar (Saldo)" value={fmtBRL(data.kpis?.a_realizar_total)} accent="amber" />
+            <KpiCard label="ICMS Estimado Total" value={fmtBRL(data.kpis?.icms_estimado)} sub={`Saving Est: ${fmtBRL(data.kpis?.saving_estimado)}`} accent="rose" />
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-3">
+              Ganhos Estimados por Ato Concessório: Realizado vs A Realizar (R$)
+            </h3>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartRows} margin={{ top: 8, right: 24, left: 16, bottom: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.22} />
+                  <XAxis dataKey="ac" tick={{ fontSize: 11, fill: '#64748b' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => (v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : `${(v / 1_000).toFixed(0)}k`)} />
+                  <Tooltip formatter={(v: number) => fmtBRL(v)} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Bar dataKey="realizado" stackId="e" name="Realizado (R$)" fill="#059669" />
+                  <Bar dataKey="a_realizar" stackId="e" name="A Realizar s/ Saldo (R$)" fill="#f5b800" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <DataTable
+            title="Ganhos Estimados por Ato Concessório"
+            subtitle="Clique em uma linha para abrir os detalhes do AC"
+            rows={data.por_ac || []}
+            columns={acCols}
+            exportName="ganhos_estimados_ac.csv"
+            onRowClick={(row) => setSelectedProcess({ row, kind: 'ac' })}
+          />
+          <DataTable
+            title="Ganhos Estimados por Item"
+            subtitle="Clique em uma linha para abrir os detalhes e indicadores do item"
+            rows={data.por_item || []}
+            columns={itemCols}
+            exportName="ganhos_estimados_item.csv"
+            onRowClick={(row) => setSelectedProcess({ row, kind: 'item' })}
           />
         </div>
       );

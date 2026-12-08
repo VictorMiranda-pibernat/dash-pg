@@ -2,6 +2,7 @@ export type PageId =
   | 'home'
   | 'ganhos-impo'
   | 'ganhos-mi'
+  | 'ganhos-estimados'
   | 'mensal-impo'
   | 'mensal-mi'
   | 'saldos-impo'
