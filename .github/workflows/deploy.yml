@@ -1,4 +1,4 @@
-name: Deploy CBA Drawback Dashboard to Cloud Run
+name: Deploy P&G Drawback Dashboard to Cloud Run
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
 env:
   PROJECT_ID: qualidade-poc
   REGION: southamerica-east1
-  SERVICE_NAME: cba-drawback-dashboard
+  SERVICE_NAME: pg-drawback-dashboard
   SERVICE_ACCOUNT: sa-logistica-webapp@qualidade-poc.iam.gserviceaccount.com
 
 jobs:

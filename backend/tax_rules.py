@@ -1,27 +1,6 @@
-"""Tax calculation and reference mapping rules for CBA Drawback (Suspensão & Isenção)."""
+"""Tax calculation and reference mapping rules for P&G Drawback (Suspensão & Isenção)."""
 from __future__ import annotations
 from typing import Any
-
-# Active CBA ACs requested by the team (Isenção + Suspensão)
-CBA_ACS: tuple[str, ...] = (
-    "240012739",
-    "250003147",
-    "20250005697",
-    "20260013145",
-    "20250018560",
-    "20260002526",
-)
-CBA_VIGENTES_FALLBACK: set[str] = set(CBA_ACS)
-
-# Fallback NF (Mercado Interno) tax rules extracted from Looker Studio (tabela_drawback_notas)
-# Used when BigQuery NF aliquots (PIS_PPIS, COFINS_PCOFINS, IPI_PIPI, ICMS_PICMS) are 0 or null.
-NF_PIS_ACS = {"20200023080", "20240024028", "20250018560", "20260002526"}
-NF_COFINS_ACS = {"20220031967", "20240024028", "20250018560", "20260002526"}
-NF_IPI_BY_NCM: dict[str, float] = {
-    "72029990": 0.0325,
-    "28046900": 0.0260,
-    "27131200": 0.0260,
-}
 
 # Non-maritime URF keywords/codes for AFRMM validation
 NON_MARITIME_URF_KW = (
@@ -62,7 +41,7 @@ def norm_ac(val: Any) -> str:
 
 
 def calc_impo_taxes(row: dict[str, Any]) -> dict[str, Any]:
-    """Calculate import taxes matching CBA Looker Studio (tabela_drawback_importação) formulas."""
+    """Calculate import taxes matching Drawback Analytics formulas."""
     va = float(row.get("VALOR_BASE_CALCULO_II") or 0.0)
     frete_merc = float(row.get("VALOR_FRETE_RS_MERCADORIA") or 0.0)
     frete_di = float(row.get("VALOR_FRETE_RS") or 0.0)
@@ -158,29 +137,23 @@ def calc_impo_taxes(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def calc_mi_taxes(row: dict[str, Any]) -> dict[str, Any]:
-    """Calculate domestic (Mercado Interno) taxes matching CBA Looker Studio & Planilha formulas."""
-    ac = norm_ac(row.get("ac") or row.get("NUMERO_DRAWBACK"))
-    ncm = norm_ncm(row.get("NRO_NCM") or row.get("ncm"))
+    """Calculate domestic (Mercado Interno) taxes matching Drawback Analytics formulas."""
     valor_nf = float(row.get("VALOR_TOTAL_NF") or row.get("VALOR_RS") or 0.0)
 
     aliq_ipi = float(row.get("IPI_PIPI") or 0.0) / 100.0
-    if aliq_ipi == 0.0 and ncm in NF_IPI_BY_NCM:
-        if ac == "20260002526" or ncm == "72029990":
-            aliq_ipi = NF_IPI_BY_NCM[ncm]
 
     aliq_pis = float(row.get("PIS_PPIS") or 0.0) / 100.0
-    if aliq_pis == 0.0 and (ac in NF_PIS_ACS or valor_nf > 0):
-        aliq_pis = 0.0165 if ac in NF_PIS_ACS or not row.get("PIS_PPIS") else 0.0
+    if aliq_pis == 0.0 and valor_nf > 0 and not row.get("PIS_PPIS"):
+        aliq_pis = 0.0165
 
     aliq_cofins = float(row.get("COFINS_PCOFINS") or 0.0) / 100.0
-    if aliq_cofins == 0.0 and (ac in NF_COFINS_ACS or valor_nf > 0):
-        aliq_cofins = 0.076 if ac in NF_COFINS_ACS or not row.get("COFINS_PCOFINS") else 0.0
+    if aliq_cofins == 0.0 and valor_nf > 0 and not row.get("COFINS_PCOFINS"):
+        aliq_cofins = 0.076
 
     aliq_icms = float(row.get("ICMS_PICMS") or 0.0) / 100.0
     if aliq_icms == 0.0:
         aliq_icms = 0.12
 
-    # CBA Looker & Planilha formula:
     # Base = VALOR_TOTAL_NF / (1 - PIS - COFINS - ICMS)
     denom = 1.0 - aliq_pis - aliq_cofins - aliq_icms
     base_va = (valor_nf / denom) if denom > 0.05 else valor_nf

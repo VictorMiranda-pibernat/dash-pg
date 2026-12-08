@@ -73,7 +73,7 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
-      return localStorage.getItem('cba_theme') === 'dark' ? 'dark' : 'light';
+      return localStorage.getItem('pg_theme') === 'dark' ? 'dark' : 'light';
     } catch {
       return 'light';
     }
@@ -87,7 +87,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     try {
-      localStorage.setItem('cba_theme', theme);
+      localStorage.setItem('pg_theme', theme);
     } catch {
       // ignore storage restrictions
     }
@@ -238,7 +238,7 @@ export default function App() {
           const icmsVal = v.impo_icms + v.mi_icms;
           const totalGeral = v.impo_saving + v.impo_cash + v.mi_cash + icmsVal;
           const shortPlanta = String(v.planta || '')
-            .replace('CBA - ', '');
+            .replace('P&G - ', '');
           return {
             ac: `${ac} • ${shortPlanta}`,
             saving_impo: v.impo_saving,
@@ -259,15 +259,15 @@ export default function App() {
                   <div className="inline-flex items-center gap-4 bg-white/95 px-4 py-2 rounded-xl shadow-sm">
                     <img src="/logos/pibernat-dark.svg" alt="Pibernat Logística" className="h-7 w-auto object-contain" />
                     <span className="h-5 w-px bg-slate-300" />
-                    <img src="/logos/cba.svg" alt="CBA" className="h-7 w-auto object-contain" />
+                    <img src="/logos/pg.png" alt="P&G" className="h-7 w-auto object-contain" />
                   </div>
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gerdau-accent/20 text-gerdau-accent text-[11px] font-semibold uppercase tracking-widest">
                     Drawback Suspensão & Isenção
                   </div>
                 </div>
-                <h1 className="text-2xl font-bold mt-2">Painel Executivo — Drawback CBA</h1>
+                <h1 className="text-2xl font-bold mt-2">Painel Executivo — Drawback P&G</h1>
                 <p className="text-sm text-blue-100 mt-1">
-                  Visão consolidada de benefícios fiscais, saldos e processos vinculados aos Atos Concessórios da CBA.
+                  Visão consolidada de benefícios fiscais, saldos e processos vinculados aos Atos Concessórios da P&amp;G.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-4">
@@ -1269,7 +1269,7 @@ export default function App() {
 
     if (page === 'indice-cambial') {
       const cols: Column<any>[] = [
-        { key: 'planta', label: 'Planta CBA' },
+        { key: 'planta', label: 'Planta P&G' },
         { key: 'ac', label: 'N° AC' },
         { key: 'tipo', label: 'Tipo' },
         { key: 'modalidade', label: 'Modalidade' },
@@ -1299,7 +1299,7 @@ export default function App() {
 
     if (page === 'vencimentos') {
       const cols: Column<any>[] = [
-        { key: 'planta', label: 'Planta CBA' },
+        { key: 'planta', label: 'Planta P&G' },
         { key: 'ac', label: 'N° AC' },
         { key: 'tipo', label: 'Tipo' },
         { key: 'situacao', label: 'Situação' },
@@ -1350,7 +1350,7 @@ export default function App() {
             <img src="/logos/pibernat-light.svg" alt="Pibernat Logística" className="h-7 w-auto object-contain" />
           </div>
           <div className="pt-2.5 border-t border-white/10 flex items-center justify-between gap-2">
-            <img src="/logos/cba-white.svg" alt="CBA" className="h-6 w-auto object-contain" />
+            <img src="/logos/pg.png" alt="P&G" className="h-6 w-auto object-contain brightness-0 invert" />
             <span className="text-[10px] font-bold uppercase tracking-widest text-gerdau-accent">Drawback</span>
           </div>
           <button

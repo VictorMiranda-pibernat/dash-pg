@@ -44,7 +44,7 @@ export const CoverPage: React.FC<CoverPageProps> = ({ acs, onEnter }) => {
         <div className="inline-flex items-center gap-4 bg-white/95 px-5 py-2.5 rounded-2xl shadow-lg">
           <img src="/logos/pibernat-dark.svg" alt="Pibernat Logística" className="h-7 w-auto object-contain" />
           <span className="h-5 w-px bg-slate-300" />
-          <img src="/logos/cba.svg" alt="CBA" className="h-7 w-auto object-contain" />
+          <img src="/logos/pg.png" alt="P&G" className="h-7 w-auto object-contain" />
         </div>
 
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-medium text-blue-100 backdrop-blur-sm">
@@ -57,12 +57,12 @@ export const CoverPage: React.FC<CoverPageProps> = ({ acs, onEnter }) => {
         <div className="max-w-3xl">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#f5b800] mb-4">
             <span className="w-6 h-0.5 bg-[#f5b800]" />
-            Gestão Estratégica de Benefícios Fiscais — CBA
+            Gestão Estratégica de Benefícios Fiscais — P&G
           </div>
 
           <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight text-white">
             Painel Executivo
-            <span className="block text-[#f5b800] mt-1">Drawback CBA</span>
+            <span className="block text-[#f5b800] mt-1">Drawback P&G</span>
           </h1>
 
           <p className="mt-5 text-base sm:text-lg text-blue-100/90 leading-relaxed max-w-2xl">
@@ -121,7 +121,7 @@ export const CoverPage: React.FC<CoverPageProps> = ({ acs, onEnter }) => {
       </main>
 
       <footer className="relative z-10 max-w-6xl w-full mx-auto px-6 py-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-200/70">
-        <span>CBA • Companhia Brasileira de Alumínio — Drawback Analytics</span>
+        <span>P&G • Procter &amp; Gamble Brasil — Drawback Analytics</span>
         <span>Desenvolvido por Pibernat Logística • Dados BigQuery (Sesiom)</span>
       </footer>
     </div>

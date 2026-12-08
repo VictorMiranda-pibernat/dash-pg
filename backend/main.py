@@ -1,4 +1,4 @@
-"""FastAPI backend for CBA Drawback Analytics WebApp (Suspensão & Isenção)."""
+"""FastAPI backend for P&G Drawback Analytics WebApp (Suspensão & Isenção)."""
 from __future__ import annotations
 from datetime import date, datetime
 from io import BytesIO
@@ -16,12 +16,12 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from bq_service import CbaRepository
+from bq_service import PgRepository
 
 WORKSPACE_DIR = Path(__file__).resolve().parents[2]
-repo = CbaRepository(WORKSPACE_DIR)
+repo = PgRepository(WORKSPACE_DIR)
 
-app = FastAPI(title="CBA Drawback Analytics API", version="1.0.0")
+app = FastAPI(title="P&G Drawback Analytics API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
